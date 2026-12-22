@@ -19,9 +19,9 @@ share them. Turning recording off leaves existing files in place.
 4. Review the report before sharing it. You can turn off recording and clear
    local logs from Support. Keep track of any exported ZIP files separately.
 
-The report filter can omit local records when the Windows version includes
-a display label such as `25H2 (build 26200.8894)`. An empty report alone
-does not show that recording was disabled. Avoid sharing unfiltered logs.
+New records use numeric Windows versions such as `10.0.26200.8894`. The filter
+also accepts older schema 2 labels such as `25H2 (build 26200.8894)`.
+Avoid sharing unfiltered logs.
 
 ## Privacy and report contents
 

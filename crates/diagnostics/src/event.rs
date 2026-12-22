@@ -399,11 +399,34 @@ impl DiagnosticRecord {
 
 #[cfg(feature = "report")]
 fn safe_version(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 64
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-'))
+    if value.is_empty() || value.len() > 64 {
+        return false;
+    }
+    if value
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return true;
+    }
+
+    // Older schema-2 writers stored a Windows display label or a kernel version
+    // followed by the build. Keep spaces and parentheses confined to these forms.
+    let Some((release, build)) = value
+        .strip_suffix(')')
+        .and_then(|s| s.split_once(" (build "))
+    else {
+        return false;
+    };
+    let numeric = |s: &str| {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u32>().is_ok()
+    };
+    match release.as_bytes() {
+        [b'0'..=b'9', b'0'..=b'9', b'H', b'1' | b'2'] => match build.split_once('.') {
+            Some((number, revision)) => numeric(number) && numeric(revision),
+            None => numeric(build),
+        },
+        _ => release.split('.').count() == 3 && release.split('.').all(numeric) && numeric(build),
+    }
 }
 
 /// Metadata written into every diagnostic report.

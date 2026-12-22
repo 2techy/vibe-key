@@ -141,16 +141,45 @@ mod tests {
         report_paths_are_deterministic();
     }
 
+    #[test]
+    fn version_filter_accepts_only_controlled_legacy_windows_shapes() {
+        let cases = [
+            ("10.0.26200", true),
+            ("10.0.26200.1", true),
+            ("10H1 (build 22631)", true),
+            ("10H2 (build 22631.1)", true),
+            ("25H2 (build 26200.8894)", true),
+            ("25H2 (build 26200.)", false),
+            ("25H2 (build 26200)\\secret", false),
+            ("25H2 (build 26200)\n", false),
+            ("10H3 (build 22631)", false),
+            ("10H2 (build 22a631)", false),
+            ("10H2 build 22631", false),
+            ("Windows 10H2 (build 22631)", false),
+            ("10.0.26200 (build 26200)", true),
+            ("10.0.26200 (build 26200.1)", false),
+            ("10.0.26200 (build x26200)", false),
+        ];
+        for (version, expected) in cases {
+            let mut value = record(1);
+            value.os_version = version.to_owned();
+            assert_eq!(value.is_privacy_safe(), expected, "{version}");
+        }
+    }
+
     fn report_preserves_tree_and_rejects_v1_and_untyped_lines() {
         let directory = directory("tree");
         let day = directory.join("2026-08-13");
         std::fs::create_dir_all(&day).unwrap();
+        let mut legacy = record(3);
+        legacy.os_version = "25H2 (build 26200.8894)".into();
         let mut unsafe_record = record(2);
         unsafe_record.os_name = "Windows\nsecret".into();
         std::fs::write(
             day.join("runtime.jsonl"),
             format!(
-                "secret raw input\n{}\n{}\n",
+                "secret raw input\n{}\n{}\n{}\n",
+                serde_json::to_string(&legacy).unwrap(),
                 serde_json::to_string(&record(1)).unwrap(),
                 serde_json::to_string(&unsafe_record).unwrap()
             ),
@@ -177,6 +206,8 @@ mod tests {
             .unwrap();
         assert!(contents.contains("\"domain\":\"output\""));
         assert!(contents.contains("\"os_version\":\"10.0.22631\""));
+        assert!(contents.contains("25H2 (build 26200.8894)"));
+        assert_eq!(contents.lines().count(), 2);
         assert!(!contents.contains("secret raw input"));
         assert!(!contents.contains("Windows\\nsecret"));
         std::fs::remove_dir_all(directory).unwrap();
