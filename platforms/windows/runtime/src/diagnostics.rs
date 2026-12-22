@@ -6,14 +6,11 @@ use vibekey_diagnostics::{DiagnosticEnvironment, DiagnosticsRecorder, ProcessRol
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::Win32::{
     System::Registry::HKEY_LOCAL_MACHINE, System::Registry::RRF_RT_REG_DWORD,
-    System::Registry::RRF_RT_REG_SZ, System::Registry::RegGetValueW,
-    System::SystemInformation::OSVERSIONINFOW,
+    System::Registry::RegGetValueW, System::SystemInformation::OSVERSIONINFOW,
 };
 use windows::core::PCWSTR;
 
 const WINDOWS_CURRENT_VERSION_KEY: &str = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
-const WINDOWS_DISPLAY_VERSION: &str = "DisplayVersion";
-const WINDOWS_CURRENT_BUILD: &str = "CurrentBuildNumber";
 const WINDOWS_UPDATE_BUILD_REVISION: &str = "UBR";
 
 /// Returns the product-local directory used for diagnostic files.
@@ -43,7 +40,6 @@ pub fn diagnostics_recorder(enabled: bool, process_role: ProcessRole) -> Diagnos
 
 fn diagnostic_environment() -> DiagnosticEnvironment {
     let kernel = kernel_version();
-    let release = windows_release(&kernel);
     DiagnosticEnvironment {
         os_name: if kernel.build >= 22_000 {
             "Windows 11"
@@ -51,7 +47,7 @@ fn diagnostic_environment() -> DiagnosticEnvironment {
             "Windows 10"
         }
         .to_owned(),
-        os_version: release,
+        os_version: format_release(&kernel, registry_dword(WINDOWS_UPDATE_BUILD_REVISION)),
         arch: process_architecture().to_owned(),
     }
 }
@@ -68,6 +64,7 @@ fn kernel_version() -> KernelVersion {
         dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
         ..OSVERSIONINFOW::default()
     };
+    // SAFETY: The initialized structure carries its size and is writable for the call.
     let status = unsafe { RtlGetVersion(&mut version) };
     if status.is_err() {
         return KernelVersion::default();
@@ -79,64 +76,16 @@ fn kernel_version() -> KernelVersion {
     }
 }
 
-fn windows_release(kernel: &KernelVersion) -> String {
-    format_release(
-        registry_string(WINDOWS_DISPLAY_VERSION),
-        registry_string(WINDOWS_CURRENT_BUILD)
-            .or_else(|| (kernel.build != 0).then(|| kernel.build.to_string())),
-        registry_dword(WINDOWS_UPDATE_BUILD_REVISION),
-        kernel,
-    )
-}
-
-fn format_release(
-    display_version: Option<String>,
-    build: Option<String>,
-    revision: Option<u32>,
-    kernel: &KernelVersion,
-) -> String {
-    match (display_version, build) {
-        (Some(display), Some(build)) => match revision {
-            Some(revision) => format!("{display} (build {build}.{revision})"),
-            None => format!("{display} (build {build})"),
-        },
-        (None, Some(build)) if kernel.major != 0 => {
-            format!(
-                "{}.{}.{} (build {build})",
-                kernel.major, kernel.minor, kernel.build
-            )
-        }
-        _ if kernel.major != 0 => format!("{}.{}.{}", kernel.major, kernel.minor, kernel.build),
-        _ => "unknown".to_owned(),
+// Store only numeric components so the same metadata can be exported in schema 2.
+fn format_release(kernel: &KernelVersion, revision: Option<u32>) -> String {
+    if kernel.major == 0 || kernel.build == 0 {
+        return "unknown".to_owned();
     }
-}
-
-fn registry_string(value_name: &str) -> Option<String> {
-    let key = wide_null(WINDOWS_CURRENT_VERSION_KEY);
-    let value = wide_null(value_name);
-    let mut buffer = [0_u16; 256];
-    let mut byte_count = std::mem::size_of_val(&buffer) as u32;
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            PCWSTR(key.as_ptr()),
-            PCWSTR(value.as_ptr()),
-            RRF_RT_REG_SZ,
-            None,
-            Some(buffer.as_mut_ptr().cast()),
-            Some(&mut byte_count),
-        )
-    };
-    if status.0 != 0 {
-        return None;
+    let version = format!("{}.{}.{}", kernel.major, kernel.minor, kernel.build);
+    match revision {
+        Some(revision) => format!("{version}.{revision}"),
+        None => version,
     }
-    let length = usize::try_from(byte_count)
-        .ok()?
-        .checked_div(std::mem::size_of::<u16>())?;
-    String::from_utf16(&buffer[..length.min(buffer.len())])
-        .ok()
-        .map(|value| value.trim_end_matches('\0').to_owned())
-        .filter(|value| !value.is_empty())
 }
 
 fn registry_dword(value_name: &str) -> Option<u32> {
@@ -144,6 +93,7 @@ fn registry_dword(value_name: &str) -> Option<u32> {
     let value = wide_null(value_name);
     let mut data = 0_u32;
     let mut byte_count = std::mem::size_of::<u32>() as u32;
+    // SAFETY: Both names are NUL-terminated and data has byte_count writable bytes.
     let status = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
@@ -202,14 +152,11 @@ mod tests {
             minor: 0,
             build: 26_200,
         };
+        assert_eq!(format_release(&kernel, Some(8894)), "10.0.26200.8894");
+        assert_eq!(format_release(&kernel, None), "10.0.26200");
         assert_eq!(
-            format_release(
-                Some("25H2".into()),
-                Some("26200".into()),
-                Some(8894),
-                &kernel,
-            ),
-            "25H2 (build 26200.8894)"
+            format_release(&KernelVersion::default(), Some(8894)),
+            "unknown"
         );
     }
 }
