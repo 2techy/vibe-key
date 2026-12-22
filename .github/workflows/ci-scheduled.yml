@@ -96,11 +96,13 @@ jobs:
           BASELINE_BENCH_OUTCOME: ${{ steps.baseline_benchmarks.outcome }}
           CANDIDATE_BENCH_OUTCOME: ${{ steps.candidate_benchmarks.outcome }}
         run: |
-          cargo xtask report-benchmarks "$BASELINE_RESULTS" "$CANDIDATE_RESULTS" \
-            "$(git rev-parse --short HEAD^)" "$(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          printf '\n| Revision | Acceptance tests | Benchmark execution |\n| --- | --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
-          printf '| Baseline | %s | %s |\n' "$BASELINE_TEST_OUTCOME" "$BASELINE_BENCH_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          printf '| Candidate | %s | %s |\n' "$CANDIDATE_TEST_OUTCOME" "$CANDIDATE_BENCH_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          {
+            cargo xtask report-benchmarks "$BASELINE_RESULTS" "$CANDIDATE_RESULTS" \
+              "$(git rev-parse --short HEAD^)" "$(git rev-parse --short HEAD)"
+            printf '\n| Revision | Acceptance tests | Benchmark execution |\n| --- | --- | --- |\n'
+            printf '| Baseline | %s | %s |\n' "$BASELINE_TEST_OUTCOME" "$BASELINE_BENCH_OUTCOME"
+            printf '| Candidate | %s | %s |\n' "$CANDIDATE_TEST_OUTCOME" "$CANDIDATE_BENCH_OUTCOME"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   repository-quality:
     name: Full repository quality
