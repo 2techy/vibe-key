@@ -1,0 +1,44 @@
+[files]
+extend-exclude = [
+    "Cargo.lock",
+    "dist/",
+    "docs/vi/",
+    "target/",
+    "crates/localization/locales/vi.yaml",
+]
+
+[default]
+locale = "en-us"
+
+# Release notes use abbreviated commit hashes as link labels.
+[type.changelog]
+extend-glob = ["CHANGELOG.md"]
+extend-ignore-re = ['\[[0-9a-f]{7,12}\]\(']
+
+# The corpus includes the Vietnamese syllable "ba".
+[type.vietnamese-corpus]
+extend-glob = ["vietnamese_golden.txt"]
+extend-words = { ba = "ba" }
+
+# Literal Telex sequences and the second half of the split "asValue" input.
+[type.pipeline-tests]
+extend-glob = ["pipeline.rs"]
+extend-ignore-re = ['"(?:caf@|alue)"']
+
+[default.extend-identifiers]
+NIN = "NIN"
+NIN_BALLOONUSERCLICK = "NIN_BALLOONUSERCLICK"
+VNI = "VNI"
+VIBEKEY = "VIBEKEY"
+WinUI = "WinUI"
+msix = "msix"
+
+[default.extend-words]
+AAS = "AAS"
+Claus = "Claus"
+Iz = "Iz"
+proces = "proces"
+toi = "toi"
+thay = "thay"
+tru = "tru"
+ue = "ue"

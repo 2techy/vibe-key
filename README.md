@@ -1,77 +1,85 @@
 <div align="center">
-
-<img src="assets/logo.png" alt="VibeKey" width="72">
+  <img src="assets/icons/logo.png" width="84" alt="">
 
 # VibeKey
 
-### Gõ tiếng Việt, đúng chất Việt.
+A Vietnamese input method for Windows, written in Rust.
 
-Bộ gõ tiếng Việt nhanh, nhẹ và chính xác, được phát triển bởi 2Techy.
+[![Latest release](https://img.shields.io/github/v/release/2techy/vibe-key?label=VibeKey&color=0078D4)](https://github.com/2techy/vibe-key/releases/latest)
+![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+[![MIT](https://img.shields.io/badge/License-MIT-238636)](LICENSE)
 
-[![Windows](https://img.shields.io/badge/Windows-S%E1%BA%B5n%20s%C3%A0ng-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/2techy/vibe-key/releases/latest)
-![macOS](https://img.shields.io/badge/macOS-S%E1%BA%AFp%20ra%20m%E1%BA%AFt-000000?style=for-the-badge&logo=apple&logoColor=white)
+**English** · [Tiếng Việt](README.vi.md)
 
-[**Tải VibeKey**](https://github.com/2techy/vibe-key/releases/latest) ·
-[Website](https://vibekey.2techy.dev) ·
-[Báo lỗi và góp ý](https://github.com/2techy/vibe-key/issues/new)
+[**Microsoft Store**](https://apps.microsoft.com/detail/9pj4sgj4sw4r) ·
+[**Download installer**](https://github.com/2techy/vibe-key/releases/latest) ·
+[Website](https://vibekey.2techy.dev/) ·
+[Documentation](docs/en/README.md) ·
+[Report a bug](https://github.com/2techy/vibe-key/issues)
 
 </div>
 
----
+![Typing Tieengs Vieetj in Telex produces Tiếng Việt](assets/readme/telex.gif)
 
-## Gõ thoải mái hơn mỗi ngày
+## Features
 
-| | |
+- **Vietnamese input** with Telex, Simple Telex and VNI. Choose traditional
+  or modern tone placement for words like **hòa** and **hoà**.
+- **Smart Restore** keeps recognized email addresses, paths and code
+  identifiers literal. Press `Esc` to restore a word manually.
+- **App profiles** let you type Vietnamese in chat and English in your editor.
+- **Text expansion** turns abbreviations such as `ko` into **không** when you
+  press Space, even in English mode.
+- **Local processing** keeps typing on your device. [Diagnostics](docs/en/diagnostics.md)
+  are optional and disabled by default.
+
+## Installation
+
+Choose one channel for Windows 10 or 11.
+
+| Channel | How to install |
 | --- | --- |
-| 🇻🇳 **Đa dạng kiểu gõ** | Telex, Simple Telex và VNI. |
-| ✍️ **Đặt dấu thông minh** | Chọn cách viết truyền thống hoặc hiện đại. |
-| ⚡ **Nhanh và nhẹ** | Phản hồi tức thì, chạy gọn trong nền. |
-| 🧩 **Gõ tắt tiện lợi** | Mở rộng từ khóa thành nội dung thường dùng. |
-| 🎨 **Giao diện hiện đại** | Dễ tùy chỉnh, hỗ trợ Light và Dark Mode. |
-| 🛡️ **Local-first** | Nội dung được xử lý trên máy và không gửi ra ngoài. |
+| [Microsoft Store](https://apps.microsoft.com/detail/9pj4sgj4sw4r) | Select **Install**. The Store manages updates. |
+| [Standalone installer](https://github.com/2techy/vibe-key/releases/latest) | Under **Assets**, choose the `x64` installer for Intel or AMD, or `arm64` for Windows on Arm. |
 
-## Tải xuống
+## Quick start
 
-### Windows
+Open **Input** in VibeKey, select **Vietnamese** and choose your typing
+method. Open Notepad and try the examples below. Press Space after each example.
 
-VibeKey hiện hỗ trợ **Windows 10/11** trên x64 và ARM64.
+| Method | Keys | Result |
+| --- | --- | --- |
+| Telex or Simple Telex | `tooi` | tôi |
+| Telex or Simple Telex | `Tieengs Vieetj` | Tiếng Việt |
+| VNI | `to6i` | tôi |
+| VNI | `Tie6ng1 Vie6t5` | Tiếng Việt |
 
-[**Tải từ Microsoft Store**](https://apps.microsoft.com/detail/9pj4sgj4sw4r)
-&nbsp;·&nbsp;
-[**Tải bộ cài `.exe`**](https://github.com/2techy/vibe-key/releases/latest)
+Press `Ctrl+Shift` to switch between Vietnamese and English. Use
+`Ctrl+Alt+V` to open Settings. Closing Settings leaves VibeKey running
+in the system tray.
 
-> Không chắc nên chọn bản nào? Hãy cài từ **Microsoft Store** để VibeKey tự
-> chọn phiên bản phù hợp với thiết bị của bạn.
+## Documentation
 
-### macOS
+- [Choose a typing method and customize input](docs/en/getting-started.md)
+- [Configure shortcuts](docs/en/windows/shortcuts.md) and [import abbreviations](docs/en/text-expansion.md)
+- [Troubleshoot typing in a specific app](docs/en/troubleshooting.md)
+- [Explore the architecture and source code](docs/en/README.md#work-on-the-code)
 
-Phiên bản macOS đang được phát triển và sẽ sớm ra mắt.
-[Theo dõi Releases](https://github.com/2techy/vibe-key/releases) để nhận bản đầu
-tiên khi sẵn sàng.
+## Development
 
-## Bắt đầu nhanh
+Follow the [Windows build prerequisites](CONTRIBUTING.md#build-from-source),
+then run these commands in PowerShell from the repository root.
 
-1. Cài đặt và mở VibeKey.
-2. Chọn Telex, Simple Telex hoặc VNI.
-3. Bắt đầu gõ trong ứng dụng bạn thường dùng.
+```powershell
+just install
+just run
+```
 
-Trên Windows, nhấn `Ctrl+Shift` để chuyển nhanh giữa tiếng Việt và tiếng Anh.
-VibeKey nằm gọn trong khay hệ thống và có thể khởi động cùng máy.
+## Contributing
 
-## Báo lỗi và góp ý
+See the [contributor guide](CONTRIBUTING.md) for bug reports, tests and pull
+requests. Please [report security issues privately](SECURITY.md#english).
 
-Nếu gặp sự cố hoặc có ý tưởng mới, hãy
-[tạo GitHub issue](https://github.com/2techy/vibe-key/issues/new).
+## License
 
-Vui lòng cho biết phiên bản VibeKey, hệ điều hành, ứng dụng gặp lỗi và các bước
-tái hiện. Không đăng nội dung đã gõ hoặc dữ liệu cá nhân vào issue công khai.
-
----
-
-<div align="center">
-
-**[Tải VibeKey cho Windows →](https://github.com/2techy/vibe-key/releases/latest)**
-
-Nhanh · Nhẹ · Chính xác · Riêng tư
-
-</div>
+[MIT](LICENSE)

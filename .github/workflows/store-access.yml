@@ -1,0 +1,61 @@
+name: Check Store access
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/master' && github.repository == '2techy/vibe-key'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Read VibeKey and its last published submission
+        shell: pwsh
+        env:
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tenant = [guid]::Empty
+          $client = [guid]::Empty
+          if (-not [guid]::TryParse($env:STORE_TENANT_ID, [ref] $tenant) -or
+              -not [guid]::TryParse($env:STORE_CLIENT_ID, [ref] $client) -or
+              [string]::IsNullOrWhiteSpace($env:STORE_CLIENT_SECRET)) {
+              throw 'Check the three Store credentials in production.'
+          }
+
+          $store = 'https://manage.devcenter.microsoft.com'
+          $product = '9PJ4SGJ4SW4R'
+          $uri = "$store/v1.0/my/applications/$product"
+          $stage = 'Entra authentication'
+          try {
+              $token = Invoke-RestMethod -Method Post -MaximumRedirection 0 -TimeoutSec 30 -Uri "https://login.microsoftonline.com/$tenant/oauth2/token" -Body @{
+                  grant_type = 'client_credentials'
+                  client_id = $client
+                  client_secret = $env:STORE_CLIENT_SECRET
+                  resource = $store
+              }
+              if (!$token.access_token) { throw 'Missing token' }
+              $headers = @{ Authorization = "Bearer $($token.access_token)" }
+              $stage = 'Store product lookup'
+              $app = Invoke-RestMethod -Method Get -MaximumRedirection 0 -TimeoutSec 30 -Uri $uri -Headers $headers
+              $stage = 'VibeKey identity check'
+              if ($app.id -cne $product -or $app.packageIdentityName -cne '2Techy.VibeKey') { throw 'Unexpected product' }
+              Write-Host "Product verified. Pending submission present = $($null -ne $app.pendingApplicationSubmission)"
+              $stage = 'Published submission ID check'
+              $id = $app.lastPublishedApplicationSubmission.id
+              if ($id -notmatch '\A[1-9][0-9]*\z') { throw 'Missing submission' }
+              $stage = 'Published submission lookup'
+              $submission = Invoke-RestMethod -Method Get -MaximumRedirection 0 -TimeoutSec 30 -Uri "$uri/submissions/$id" -Headers $headers
+              $stage = 'Published submission status check'
+              if ($submission.id -cne $id -or $submission.status -cne 'Published') { throw 'Unexpected submission' }
+              Write-Host 'Read access verified. Draft creation and upload permissions were not tested.'
+          } catch {
+              $status = $_.Exception.Response.StatusCode
+              if ($status) { throw "$stage failed (HTTP $([int]$status))." }
+              throw "$stage failed."
+          }

@@ -1,0 +1,40 @@
+name: Setup Rust and dependency cache
+description: Install pinned Rust toolchain and configure optimized dependency caching
+
+inputs:
+  toolchain:
+    description: Rust toolchain version
+    required: false
+    default: '1.95.0'
+  target:
+    description: Extra or primary target triple
+    required: false
+    default: ''
+  components:
+    description: Toolchain components to install
+    required: false
+    default: ''
+  cache-key:
+    description: Dependency cache namespace key
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        targets: ${{ inputs.target }}
+        components: ${{ inputs.components }}
+
+    - name: Cache Rust build artifacts
+      uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      with:
+        shared-key: ${{ inputs.cache-key }}
+        workspaces: . -> target
+        cache-targets: true
+        cache-workspace-crates: false
+        cache-on-failure: false
+        cache-bin: false
+        save-if: ${{ github.ref == 'refs/heads/master' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}

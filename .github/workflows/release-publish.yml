@@ -1,0 +1,326 @@
+name: Prepare release draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without v prefix (for example, 1.5.0)
+        required: true
+        type: string
+      candidate_run_id:
+        description: Successful release candidate workflow run ID
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-publish-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  verify-candidate:
+    name: Verify candidate provenance without secrets
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      candidate_commit: ${{ steps.provenance.outputs.candidate_commit }}
+      artifact_id: ${{ steps.run.outputs.artifact_id }}
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Validate dispatch and input parameters
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REPOSITORY -ne '2techy/vibe-key' -or $env:GITHUB_REF -ne 'refs/heads/master') {
+            throw 'Release drafts must be prepared from master in 2techy/vibe-key'
+          }
+          if ($env:RELEASE_VERSION -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'Release version must be in X.Y.Z format'
+          }
+          if ($env:CANDIDATE_RUN_ID -notmatch '^[1-9][0-9]*$') {
+            throw 'Candidate run ID must be a positive integer'
+          }
+
+      - name: Check out release automation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          cache-key: release-verify-v1
+
+      - name: Validate candidate run status and provenance via GitHub API
+        id: run
+        shell: pwsh
+        run: |
+          $runJson = gh api `
+            -H 'Accept: application/vnd.github+json' `
+            "/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN_ID" |
+            Out-String
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not retrieve candidate workflow run $env:CANDIDATE_RUN_ID"
+          }
+          $run = $runJson | ConvertFrom-Json
+
+          if ($run.conclusion -ne 'success') {
+            throw "Candidate run $env:CANDIDATE_RUN_ID conclusion is '$($run.conclusion)'; must be 'success'"
+          }
+          if ($run.path -ne '.github/workflows/release.yml') {
+            throw "Candidate run $env:CANDIDATE_RUN_ID came from unexpected workflow '$($run.path)'"
+          }
+          if ($run.head_repository.full_name -ne $env:GITHUB_REPOSITORY) {
+            throw 'Candidate run must originate from this repository'
+          }
+          if ($run.head_branch -ne 'master') {
+            throw "Candidate run $env:CANDIDATE_RUN_ID must be built from master, not '$($run.head_branch)'"
+          }
+          if ($run.head_sha -notmatch '^[0-9a-fA-F]{40}$') {
+            throw "Candidate run $env:CANDIDATE_RUN_ID returned an invalid head SHA"
+          }
+          "CANDIDATE_RUN_SHA=$($run.head_sha)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          $artifactName = "VibeKey-$env:RELEASE_VERSION-release-candidate"
+          $artifactsJson = gh api `
+            -H 'Accept: application/vnd.github+json' `
+            "/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN_ID/artifacts" |
+            Out-String
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not retrieve artifacts for candidate run $env:CANDIDATE_RUN_ID"
+          }
+          $artifacts = ($artifactsJson | ConvertFrom-Json).artifacts
+          $candidateArtifacts = @($artifacts | Where-Object name -ceq $artifactName)
+          if ($candidateArtifacts.Count -ne 1) {
+            throw "Expected one artifact named '$artifactName' in candidate run $env:CANDIDATE_RUN_ID"
+          }
+          $candidateArtifact = $candidateArtifacts[0]
+          if ($candidateArtifact.expired) {
+            throw "Candidate artifact '$artifactName' has expired"
+          }
+          "artifact_id=$($candidateArtifact.id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Download release candidate artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ inputs.candidate_run_id }}
+          merge-multiple: true
+          artifact-ids: ${{ steps.run.outputs.artifact_id }}
+          path: ${{ runner.temp }}/candidate
+          github-token: ${{ github.token }}
+
+      - name: Audit candidate artifact allowlist and binary checksums
+        id: provenance
+        shell: pwsh
+        env:
+          CANDIDATE_DIR: ${{ runner.temp }}/candidate
+        run: >-
+          cargo xtask audit-package $env:CANDIDATE_DIR
+          --expected-commit $env:CANDIDATE_RUN_SHA
+          --expected-version $env:RELEASE_VERSION
+          --expected-repository $env:GITHUB_REPOSITORY
+          --github-output
+
+      - name: Check out repository at candidate commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.provenance.outputs.candidate_commit }}
+          persist-credentials: false
+
+      - name: Re-run candidate audit at source commit
+        shell: pwsh
+        env:
+          CANDIDATE_DIR: ${{ runner.temp }}/candidate
+        run: cargo xtask audit-package $env:CANDIDATE_DIR --expected-version $env:RELEASE_VERSION
+
+  prepare-draft:
+    name: Sign and stage the verified release candidate
+    needs: verify-candidate
+    environment: production
+    permissions:
+      actions: read
+      contents: write
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      CANDIDATE_COMMIT: ${{ needs.verify-candidate.outputs.candidate_commit }}
+
+    steps:
+      - name: Check out repository at candidate commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.verify-candidate.outputs.candidate_commit }}
+          persist-credentials: false
+
+      - name: Download release candidate artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ inputs.candidate_run_id }}
+          merge-multiple: true
+          artifact-ids: ${{ needs.verify-candidate.outputs.artifact_id }}
+          path: dist
+          github-token: ${{ github.token }}
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          cache-key: release-standalone-x64-v1
+
+      - name: Create and sign update manifest (Schema 2)
+        shell: pwsh
+        env:
+          VIBEKEY_UPDATE_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VIBEKEY_UPDATE_PUBLIC_KEY) -or
+              [string]::IsNullOrWhiteSpace($env:MINISIGN_SECRET_KEY) -or
+              [string]::IsNullOrWhiteSpace($env:MINISIGN_PASSWORD)) {
+            throw "Public key, secret key, and password secrets are required for signing"
+          }
+
+          cargo xtask release-manifest dist/candidate.json `
+            --repository $env:GITHUB_REPOSITORY `
+            --output dist/update.json
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Update manifest generation failed'
+          }
+          cargo run --locked -p vibekey-update-signer -- `
+            'dist/update.json' `
+            'dist/update.json.minisig'
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Update manifest signing failed'
+          }
+
+      - name: Stage and audit the GitHub release draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:RELEASE_VERSION"
+          $releasesPath = "/repos/$env:GITHUB_REPOSITORY/releases"
+          $expectedAssets = @(
+            "VibeKey-$env:RELEASE_VERSION-windows-x64-Setup.exe",
+            "VibeKey-$env:RELEASE_VERSION-windows-arm64-Setup.exe",
+            'update.json',
+            'update.json.minisig',
+            'sbom.cdx.json',
+            'licenses.json'
+          )
+
+          function Assert-TagTarget {
+            $refs = git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not check the remote tag $tag"
+            }
+            if ($refs) {
+              # Git lists the peeled commit after the tag object for an annotated tag.
+              $commit = (@($refs)[-1] -split "\t")[0]
+              if ($commit -ne $env:CANDIDATE_COMMIT) {
+                throw "Tag $tag points to $commit instead of candidate commit $env:CANDIDATE_COMMIT"
+              }
+            }
+          }
+
+          function Assert-ReleaseDraft($release) {
+            if (-not $release.draft -or $release.prerelease -or $release.tag_name -cne $tag) {
+              throw "Expected a stable draft for $tag"
+            }
+            if ($release.target_commitish -ne $env:CANDIDATE_COMMIT) {
+              throw "Draft $tag targets '$($release.target_commitish)' instead of candidate commit $env:CANDIDATE_COMMIT"
+            }
+          }
+
+          function Get-Release($releaseId) {
+            $json = gh api "$releasesPath/$releaseId" | Out-String
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not read release $releaseId"
+            }
+            $json | ConvertFrom-Json
+          }
+
+          function Assert-AssetBytes($names, $directory) {
+            if ($names.Count -eq 0) { return }
+            New-Item -ItemType Directory -Path $directory | Out-Null
+            $patterns = foreach ($assetName in $names) { '--pattern'; $assetName }
+            gh release download $tag @patterns --dir $directory --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not download draft assets for $tag"
+            }
+            foreach ($assetName in $names) {
+              $localHash = (Get-FileHash -LiteralPath "dist/$assetName" -Algorithm SHA256).Hash
+              $downloadHash = (Get-FileHash -LiteralPath (Join-Path $directory $assetName) -Algorithm SHA256).Hash
+              if ($localHash -ne $downloadHash) {
+                throw "Draft asset $assetName differs from the candidate or signed manifest"
+              }
+            }
+          }
+
+          Assert-TagTarget
+          # List releases so the lookup includes unpublished drafts.
+          $filter = '.[] | select(.tag_name == "{0}")' -f $tag
+          $releaseMatches = @(gh api --paginate "${releasesPath}?per_page=100" --jq $filter)
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not list releases in $env:GITHUB_REPOSITORY"
+          }
+          $existing = @($releaseMatches | ForEach-Object { $_ | ConvertFrom-Json })
+          if ($existing.Count -gt 1) {
+            throw "Multiple releases use tag $tag"
+          }
+          if ($existing.Count -eq 1) {
+            $release = $existing[0]
+          } else {
+            $body = @{
+              tag_name = $tag
+              target_commitish = $env:CANDIDATE_COMMIT
+              name = "VibeKey $env:RELEASE_VERSION"
+              draft = $true
+              prerelease = $false
+            } | ConvertTo-Json -Compress
+            $createdJson = $body | gh api --method POST $releasesPath --input - | Out-String
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not create draft release for $tag"
+            }
+            $release = $createdJson | ConvertFrom-Json
+          }
+
+          Assert-ReleaseDraft $release
+          $releaseId = $release.id
+          $stagedNames = @($release.assets | ForEach-Object name)
+          foreach ($name in $stagedNames) {
+            if ($expectedAssets -cnotcontains $name -or @($stagedNames -ceq $name).Count -ne 1) {
+              throw "Unexpected or duplicate asset in draft $tag - $name"
+            }
+          }
+          Assert-AssetBytes $stagedNames (Join-Path $env:RUNNER_TEMP 'existing-release-assets')
+
+          foreach ($name in $expectedAssets) {
+            if ($stagedNames -ccontains $name) { continue }
+            Assert-ReleaseDraft (Get-Release $releaseId)
+            gh release upload $tag "dist/$name" --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not upload $name to release draft $tag"
+            }
+          }
+
+          $release = Get-Release $releaseId
+          Assert-ReleaseDraft $release
+          Assert-TagTarget
+          $stagedNames = @($release.assets | ForEach-Object name)
+          if ($stagedNames.Count -ne $expectedAssets.Count -or
+              (Compare-Object $expectedAssets $stagedNames -CaseSensitive)) {
+            throw "Draft $tag does not contain exactly the expected assets"
+          }
+          Assert-AssetBytes $expectedAssets (Join-Path $env:RUNNER_TEMP 'audited-release-assets')
+          ('Audited release draft [{0}]({1}) for commit `{2}`.' -f $tag, $release.html_url, $env:CANDIDATE_COMMIT) |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append

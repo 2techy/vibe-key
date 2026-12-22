@@ -1,0 +1,14 @@
+/.github/CODEOWNERS @thanhtpham
+/.github/actions/ @thanhtpham
+/.github/release-please/ @thanhtpham
+/.github/scripts/ @thanhtpham
+/.github/workflows/ @thanhtpham
+/CHANGELOG.md @thanhtpham
+/docs/en/releasing.md @thanhtpham
+/platforms/windows/distribution/ @thanhtpham
+/tools/xtask/src/release_manifest.rs @thanhtpham
+/tools/update-signer/ @thanhtpham
+/crates/updater/ @thanhtpham
+/platforms/windows/runtime/src/updaters/ @thanhtpham
+/platforms/windows/ui/src/native/update.rs @thanhtpham
+/platforms/windows/ui/src/pages/support/update/ @thanhtpham
