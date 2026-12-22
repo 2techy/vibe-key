@@ -262,6 +262,8 @@ language_keys! {
     SupportReportGenerate => "support.report.generate",
     SupportReportCreatedTitle => "support.report.created_title",
     SupportReportCreatedMessage => "support.report.created_message",
+    SupportReportEmptyTitle => "support.report.empty_title",
+    SupportReportEmptyMessage => "support.report.empty_message",
     SupportDataClearedTitle => "support.diagnostics.cleared_title",
     SupportDataClearedMessage => "support.diagnostics.cleared_message",
     SupportOperationErrorTitle => "support.operation.error_title",

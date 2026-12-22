@@ -1,9 +1,10 @@
 //! Privacy-filtered ZIP report generation.
 
 use std::{
-    fs::File,
+    fs::{self, File},
     io::{BufRead, BufReader, Write},
     path::{Component, Path},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -13,29 +14,54 @@ use crate::{
     retention::log_files,
 };
 
-/// Creates a ZIP report containing only schema-v2 records that deserialize to the typed contract.
+/// Saves a privacy-filtered ZIP and returns the number of schema-2 events written.
+/// A count of zero means that the archive contains only the manifest.
 pub fn create_report(
     directory: &Path,
     destination: &Path,
     manifest: &ReportManifest,
-) -> Result<(), DiagnosticsError> {
-    let file = File::create(destination)?;
+) -> Result<usize, DiagnosticsError> {
+    // Keep a previous report intact if reading a log or finalizing the ZIP fails.
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temporary =
+        destination.with_file_name(format!(".vibekey-{}-{nonce}.tmp", std::process::id()));
+    let file = File::create_new(&temporary)?;
+    let result = write_archive(directory, file, manifest).and_then(|count| {
+        fs::rename(&temporary, destination)?;
+        Ok(count)
+    });
+    if result.is_err() {
+        // Only remove our own file, preserving the original failure.
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+fn write_archive(
+    directory: &Path,
+    file: File,
+    manifest: &ReportManifest,
+) -> Result<usize, DiagnosticsError> {
     let mut archive = ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     archive.start_file("manifest.json", options)?;
     serde_json::to_writer_pretty(&mut archive, manifest)?;
-    write_logs(directory, &mut archive, options)?;
-    archive.finish()?;
-    Ok(())
+    let count = write_logs(directory, &mut archive, options)?;
+    archive.finish()?.sync_all()?;
+    Ok(count)
 }
 
 fn write_logs(
     directory: &Path,
     archive: &mut ZipWriter<File>,
     options: SimpleFileOptions,
-) -> Result<(), DiagnosticsError> {
+) -> Result<usize, DiagnosticsError> {
+    let mut count = 0;
     for path in log_files(directory)? {
-        let records = sanitized_records(&path)?;
+        let records = sanitized_records(BufReader::new(File::open(&path)?))?;
         if records.is_empty() {
             continue;
         }
@@ -45,9 +71,10 @@ fn write_logs(
         for record in records {
             serde_json::to_writer(&mut *archive, &record)?;
             archive.write_all(b"\n")?;
+            count += 1;
         }
     }
-    Ok(())
+    Ok(count)
 }
 
 fn archive_log_path(relative: &Path) -> String {
@@ -63,15 +90,18 @@ fn archive_log_path(relative: &Path) -> String {
         .join("/")
 }
 
-fn sanitized_records(path: &Path) -> Result<Vec<DiagnosticRecord>, DiagnosticsError> {
-    let reader = BufReader::new(File::open(path)?);
-    Ok(reader
-        .lines()
-        .map_while(Result::ok)
-        .filter_map(|line| serde_json::from_str::<DiagnosticRecord>(&line).ok())
-        .filter(|record| record.schema_version == DIAGNOSTIC_SCHEMA_VERSION)
-        .filter(DiagnosticRecord::is_privacy_safe)
-        .collect())
+fn sanitized_records<R: BufRead>(reader: R) -> Result<Vec<DiagnosticRecord>, DiagnosticsError> {
+    let mut records = Vec::new();
+    for line in reader.split(b'\n') {
+        let line = line?;
+        if let Ok(record) = serde_json::from_slice::<DiagnosticRecord>(&line)
+            && record.schema_version == DIAGNOSTIC_SCHEMA_VERSION
+            && record.is_privacy_safe()
+        {
+            records.push(record);
+        }
+    }
+    Ok(records)
 }
 
 #[cfg(test)]
@@ -81,9 +111,8 @@ mod tests {
         DiagnosticDomain, DiagnosticEvent, DiagnosticOperation, DiagnosticState, ProcessRole,
     };
     use std::{
-        io::Read,
+        io::{self, Read},
         sync::atomic::{AtomicU64, Ordering},
-        time::{SystemTime, UNIX_EPOCH},
     };
 
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -194,7 +223,10 @@ mod tests {
             .unwrap();
         }
         let destination = directory.join("report.zip");
-        create_report(&directory, &destination, &manifest()).unwrap();
+        assert_eq!(
+            create_report(&directory, &destination, &manifest()).unwrap(),
+            2
+        );
         let archive = zip::ZipArchive::new(File::open(&destination).unwrap()).unwrap();
         let names = archive.file_names().collect::<Result<Vec<_>, _>>().unwrap();
         assert_eq!(
@@ -206,5 +238,66 @@ mod tests {
             ]
         );
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn empty_and_filtered_logs_emit_zero_records() {
+        let directory = directory("empty-filtered");
+        let destination = directory.join("report.zip");
+        assert_eq!(
+            create_report(&directory, &destination, &manifest()).unwrap(),
+            0
+        );
+        let mut old_schema = record(1);
+        old_schema.schema_version = 1;
+        let mut unsafe_record = record(2);
+        unsafe_record.arch = "x64\nsecret".into();
+        std::fs::write(
+            directory.join("runtime.jsonl"),
+            format!(
+                "not json\n{}\n{}\n",
+                serde_json::to_string(&old_schema).unwrap(),
+                serde_json::to_string(&unsafe_record).unwrap()
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            create_report(&directory, &destination, &manifest()).unwrap(),
+            0
+        );
+        let archive = zip::ZipArchive::new(File::open(destination).unwrap()).unwrap();
+        assert_eq!(archive.len(), 1);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn failed_export_preserves_existing_report_and_removes_temporary_file() {
+        let root = directory("failed-export");
+        let destination = root.join("report.zip");
+        let invalid_source = root.join("not-a-directory");
+        fs::write(&destination, b"previous report").unwrap();
+        fs::write(&invalid_source, b"").unwrap();
+
+        assert!(matches!(
+            create_report(&invalid_source, &destination, &manifest()),
+            Err(DiagnosticsError::Io(_))
+        ));
+        assert_eq!(fs::read(&destination).unwrap(), b"previous report");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn line_read_errors_are_returned() {
+        struct FailingReader;
+
+        impl Read for FailingReader {
+            fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("read failed"))
+            }
+        }
+
+        let error = sanitized_records(BufReader::new(FailingReader)).unwrap_err();
+        assert!(matches!(error, DiagnosticsError::Io(_)));
     }
 }

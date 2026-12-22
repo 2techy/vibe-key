@@ -34,8 +34,8 @@ pub(super) fn diagnostics_section(
         vstack((
             compatibility,
             card,
-            section_rows((report, feedback)),
             operations,
+            section_rows((report, feedback)),
         ))
         .spacing(metrics::INLINE_ACTION_GAP),
     )
@@ -193,6 +193,11 @@ fn operation_banner(props: &PageContext) -> Option<StatusBannerProps> {
             LanguageKey::SupportReportCreatedTitle,
             LanguageKey::SupportReportCreatedMessage,
             StatusKind::Success,
+        ),
+        DiagnosticsActionState::ReportCreatedEmpty => (
+            LanguageKey::SupportReportEmptyTitle,
+            LanguageKey::SupportReportEmptyMessage,
+            StatusKind::Warning,
         ),
         DiagnosticsActionState::DataCleared => (
             LanguageKey::SupportDataClearedTitle,
