@@ -1,0 +1,51 @@
+name: Submit to Microsoft Store
+run-name: Store certification v${{ inputs.version }} · ${{ inputs.submission }} · publish ${{ inputs.publish_mode }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Staged version (X.Y.Z)
+        required: true
+        type: string
+      submission:
+        description: Pending submission ID from the successful Store upload
+        required: true
+        type: string
+      publish_mode:
+        description: Publish mode shown in the Store upload summary
+        required: true
+        type: choice
+        options: [Manual, Immediate, SpecificDate]
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    if: github.repository == '2techy/vibe-key' && github.ref == 'refs/heads/master'
+    name: Commit for certification (publish mode ${{ inputs.publish_mode }})
+    environment: production
+    runs-on: windows-2025
+    timeout-minutes: 15
+    concurrency:
+      group: store-draft-9PJ4SGJ4SW4R
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Verify the pending packages and commit once
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          SUBMISSION_ID: ${{ inputs.submission }}
+          PUBLISH_MODE: ${{ inputs.publish_mode }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          $version = (Get-Content -Raw .github/release-please/windows-manifest.json | ConvertFrom-Json).'.'
+          if ($env:RELEASE_VERSION -cne $version) { throw 'Expected the current Windows release.' }
+          ./.github/scripts/store-submission.ps1 -Version $version -SubmissionId $env:SUBMISSION_ID -PublishMode $env:PUBLISH_MODE

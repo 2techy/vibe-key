@@ -4,8 +4,9 @@
 
 Merging a Windows release PR builds both channels. After production approval,
 GitHub Actions prepares a signed GitHub release draft and uploads both Store
-packages to a pending Partner Center submission. Publishing on GitHub and
-submitting to Microsoft for certification are separate maintainer decisions.
+packages to a pending Partner Center submission. A separate workflow requests
+approval to submit the Store draft for certification. Publishing the GitHub
+release remains a manual step.
 
 | Channel | Build feature | Package | Update authority |
 | --- | --- | --- | --- |
@@ -76,10 +77,9 @@ the repository and update URLs stable for installed clients.
 ## Configure release access
 
 Maintainers should protect `master`, require the **CI success** check and
-review changes to workflows, release tools and signing dependencies. Restrict
-the `production` environment to `master` and configure required reviewers
-where available. A job referencing an environment waits for the
-protection rules configured in GitHub.
+review changes to workflows, release tools and signing dependencies.
+Restrict `production` to `master` and require a reviewer. Without this rule
+both staging and certification can proceed without approval.
 
 | GitHub Actions input | Consumer and purpose |
 | --- | --- |
@@ -92,7 +92,9 @@ protection rules configured in GitHub.
 | Secret `STORE_CLIENT_SECRET` | Client secret value for that Entra app. |
 
 Scope signing and Store credentials to the protected `production` environment. The
-draft job uses the workflow token with Contents write access to this repository.
+GitHub draft job needs Contents write access. Only the dispatch job needs
+Actions write access to queue the certification workflow. It runs without
+checkout or Store credentials.
 Keep the Release Please credential separate because its jobs run outside
 `production`.
 
@@ -162,15 +164,33 @@ Product `9PJ4SGJ4SW4R` must have a completed submission and age ratings.
 Confirm the package identity `2Techy.VibeKey` and publisher against the
 [manifest template](../../platforms/windows/distribution/installer/msix/AppxManifest.xml.in).
 
-The Store job refuses to replace a pending submission. If an upload fails
-after creating one, inspect that submission before retrying. It may be
-incomplete. A successful upload leaves the submission at `PendingCommit`.
-Package ingestion starts only when a maintainer commits it through the
-[submission API](https://learn.microsoft.com/en-us/windows/uwp/monetize/manage-app-submissions).
-Keep edits in the API. Editing the draft in Partner Center can prevent later
-API updates. Review the architectures, version, pricing, audience, listings,
-certification notes, disabled-by-default startup task and `runFullTrust`
-capability before committing.
+The Store job refuses to replace a pending submission. After uploading the
+ZIP, it reads the draft back and checks the two pending uploads and the
+packages marked for removal. Record the submission ID and publish mode from
+the job summary. Partner Center can still show the previous packages until
+[the API commit succeeds](https://learn.microsoft.com/en-us/windows/uwp/monetize/commit-an-app-submission).
+Keep edits in the API. Editing an API draft in Partner Center can prevent
+later API updates.
+
+## Submit for Store certification
+
+1. After both drafts succeed, open the separate
+   [Submit to Microsoft Store](../../.github/workflows/store-submit.yml) run.
+   Match its version, submission ID and publish mode to the Store job summary.
+   Check the package audits, pricing, audience, listings, certification notes,
+   disabled-by-default startup task and `runFullTrust` capability.
+2. Review the publishing settings before approving `production`. **Immediate**
+   can publish automatically after certification. **SpecificDate** follows the
+   configured schedule. **Manual** requires a separate publishing decision.
+   Leave the run unapproved to keep the draft pending.
+3. Approval rechecks the draft and sends one commit request. The job polls
+   until processing starts or an error occurs. Monitor certification and
+   publication in Partner Center. A successful job confirms processing started.
+
+If dispatch failed after verified staging, run **Submit to Microsoft Store**
+on `master` with the three values from the successful upload. Never submit an
+incomplete upload. If a commit times out or fails, inspect the submission
+status before retrying. An interrupted request may already have succeeded.
 
 For a build without upload, run **MSIX package** manually at the intended
 revision with version `X.Y.Z`. Download `VibeKey-MSIX-X.Y.Z-x64` and
