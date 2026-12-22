@@ -1,0 +1,36 @@
+# https://embarkstudios.github.io/cargo-deny/
+#
+# cargo-deny checks our dependency tree for issues.
+# Run locally with: cargo deny check bans
+
+[graph]
+all-features = true
+
+[bans]
+multiple-versions = "allow"
+# Internal dependencies intentionally use workspace paths.
+# Their technical version stays at 1.0.0 while product applications version
+# independently, so registry-style version pins would be misleading.
+wildcards = "allow"
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"
+
+[advisories]
+unmaintained = "workspace"
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]

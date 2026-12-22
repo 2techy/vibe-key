@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+  <Identity
+    Name="2Techy.VibeKey"
+    Publisher="CN=F4DBB00B-0559-4739-9B8B-D952B4B5D2A3"
+    Version="@@VERSION@@"
+    ProcessorArchitecture="@@ARCH@@" />
+  <Properties>
+    <DisplayName>VibeKey</DisplayName>
+    <PublisherDisplayName>2Techy</PublisherDisplayName>
+    <Description>A fast, lightweight native Vietnamese input method for Windows.</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="vi-VN" />
+    <Resource Language="en-US" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Applications>
+    <Application Id="VibeKey" Executable="vibekey-windows.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="VibeKey"
+        Description="A fast, lightweight native Vietnamese input method for Windows."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="vibekey-windows.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="VibeKeyStartup" Enabled="false" DisplayName="VibeKey" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

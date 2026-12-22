@@ -1,0 +1,97 @@
+name: MSIX package
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without a v prefix (for example, 1.0.3)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msix-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  validate-msix-preflight:
+    name: Validate MSIX preflight
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      MSIX_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          cache-key: release-msix-x64-v1
+
+      - name: Validate MSIX version and manifest template
+        shell: pwsh
+        run: |
+          cargo xtask package --distribution msix --arch x64 --version $env:MSIX_VERSION --dry-run
+          cargo xtask audit-package platforms/windows/distribution/installer/msix/AppxManifest.xml.in --arch x64
+
+      - name: Enforce distribution boundaries
+        shell: pwsh
+        run: cargo xtask architecture-check
+
+  package-windows:
+    name: Build Windows MSIX (${{ matrix.arch }})
+    needs: validate-msix-preflight
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-2025
+            target: aarch64-pc-windows-msvc
+    timeout-minutes: 35
+    env:
+      MSIX_VERSION: ${{ inputs.version }}
+      ARCH: ${{ matrix.arch }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          target: ${{ matrix.target }}
+          cache-key: release-msix-${{ matrix.arch }}-v1
+
+      - name: Build MSIX artifacts
+        shell: pwsh
+        run: cargo xtask package --distribution msix --arch $env:ARCH --version $env:MSIX_VERSION
+
+      - name: Validate packaged manifest and payload
+        shell: pwsh
+        run: |
+          $baseName = "VibeKey_$($env:MSIX_VERSION).0_$($env:ARCH)"
+          $packagePath = Join-Path 'dist/msix' "$baseName.msix"
+          $uploadPath = Join-Path 'dist/msix' "$baseName.msixupload"
+          if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "Expected MSIX was not generated: $packagePath" }
+          if (-not (Test-Path -LiteralPath $uploadPath -PathType Leaf)) { throw "Expected MSIXUPLOAD was not generated: $uploadPath" }
+          cargo xtask audit-package $packagePath
+
+      - name: Upload Partner Center artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VibeKey-MSIX-${{ inputs.version }}-${{ matrix.arch }}
+          path: |
+            dist/msix/*.msix
+            dist/msix/*.msixupload
+            dist/msix/*.sha256
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,43 @@
+[package]
+name = "vibekey-windows-app"
+version = "1.10.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "vibekey-windows"
+path = "src/main.rs"
+
+[features]
+default = ["standalone-distribution"]
+standalone-distribution = [
+    "vibekey-windows-ui/standalone-distribution",
+    "vibekey-windows-runtime/standalone-distribution",
+    "windows/Management_Deployment",
+]
+msix-distribution = [
+    "vibekey-windows-ui/msix-distribution",
+    "vibekey-windows-runtime/msix-distribution",
+]
+
+[dependencies]
+vibekey-settings.workspace = true
+vibekey-windows-ui.workspace = true
+vibekey-windows-runtime.workspace = true
+
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+reactor-setup.workspace = true
+winresource.workspace = true

@@ -1,0 +1,231 @@
+name: Release candidate pipeline
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version without the v prefix
+        required: true
+        type: string
+      ref:
+        description: Commit containing the release version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ inputs.version || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  validate-candidate:
+    name: Validate candidate input
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      VIBEKEY_UPDATE_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          cache-key: release-validate-v1
+
+      - name: Validate inputs and credentials
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VIBEKEY_UPDATE_PUBLIC_KEY)) {
+            throw "VIBEKEY_UPDATE_PUBLIC_KEY is required"
+          }
+          cargo xtask architecture-check
+          cargo xtask package `
+            --distribution standalone `
+            --arch x64 `
+            --version $env:RELEASE_VERSION `
+            --dry-run
+
+  build-windows-x64:
+    name: Build Windows x64 candidate
+    needs: validate-candidate
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      VIBEKEY_UPDATE_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          cache-key: release-standalone-x64-v1
+
+      - name: Build self-contained installer
+        shell: pwsh
+        run: cargo xtask package --distribution standalone --arch x64 --version $env:RELEASE_VERSION
+
+      - name: Smoke-test installer lifecycle
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD "dist/VibeKey-$env:RELEASE_VERSION-windows-x64-Setup.exe"
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS'
+          $install = Start-Process $installer -ArgumentList $arguments -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "Silent install failed with exit code $($install.ExitCode)"
+          }
+          $installedExe = Join-Path $env:LOCALAPPDATA 'Programs/VibeKey/vibekey-windows.exe'
+          if (-not (Test-Path -LiteralPath $installedExe)) {
+            throw 'Installed executable was not found'
+          }
+
+          $settingsDir = Join-Path $env:APPDATA 'VibeKey'
+          $settingsPath = Join-Path $settingsDir 'settings.yaml'
+          New-Item -ItemType Directory -Force -Path $settingsDir | Out-Null
+          'installer-smoke-test: preserve-me' | Set-Content -Encoding utf8 $settingsPath
+
+          $upgrade = Start-Process $installer -ArgumentList $arguments -Wait -PassThru
+          if ($upgrade.ExitCode -ne 0) {
+            throw "Silent upgrade failed with exit code $($upgrade.ExitCode)"
+          }
+          if ((Get-Content -Raw $settingsPath).Trim() -ne 'installer-smoke-test: preserve-me') {
+            throw 'Upgrade did not preserve user settings'
+          }
+
+          $updateCache = Join-Path $env:LOCALAPPDATA 'VibeKey/updates'
+          New-Item -ItemType Directory -Force -Path $updateCache | Out-Null
+          Set-Content -Encoding utf8 (Join-Path $updateCache 'stale.exe') 'stale'
+          $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          New-Item -Path $startupKey -Force | Out-Null
+          New-ItemProperty -Path $startupKey -Name VibeKey -Value $installedExe -PropertyType String -Force | Out-Null
+
+          $uninstaller = Join-Path $env:LOCALAPPDATA 'Programs/VibeKey/unins000.exe'
+          $uninstall = Start-Process $uninstaller `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' `
+            -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $installedExe)) {
+            throw 'Silent uninstall failed'
+          }
+          if (-not (Test-Path -LiteralPath $settingsPath)) {
+            throw 'Uninstall removed user settings'
+          }
+          if (Test-Path -LiteralPath $updateCache) {
+            throw 'Uninstall did not remove the update cache'
+          }
+          if (Get-ItemProperty -Path $startupKey -Name VibeKey -ErrorAction SilentlyContinue) {
+            throw 'Uninstall did not remove the startup entry'
+          }
+
+      - name: Upload temporary x64 payload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: temp-candidate-x64
+          path: |
+            dist/VibeKey-${{ inputs.version }}-windows-x64-Setup.exe
+            dist/VibeKey-${{ inputs.version }}-windows-x64-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  build-windows-arm64:
+    name: Build Windows ARM64 candidate
+    needs: validate-candidate
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      VIBEKEY_UPDATE_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          target: aarch64-pc-windows-msvc
+          cache-key: release-standalone-arm64-v1
+
+      - name: Build self-contained installer
+        shell: pwsh
+        run: cargo xtask package --distribution standalone --arch arm64 --version $env:RELEASE_VERSION
+
+      - name: Upload temporary ARM64 payload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: temp-candidate-arm64
+          path: |
+            dist/VibeKey-${{ inputs.version }}-windows-arm64-Setup.exe
+            dist/VibeKey-${{ inputs.version }}-windows-arm64-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble-candidate:
+    name: Assemble candidate artifact
+    needs: [build-windows-x64, build-windows-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_REF: ${{ inputs.ref }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: 1.95.0
+          cache-key: release-assemble-v1
+
+      - name: Download temporary x64 payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: temp-candidate-x64
+          path: dist
+
+      - name: Download temporary ARM64 payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: temp-candidate-arm64
+          path: dist
+
+      - name: Generate candidate provenance and verify payload integrity
+        run: >-
+          cargo xtask candidate
+          --version ${{ inputs.version }}
+          --source ${{ inputs.ref }}
+          --directory dist
+
+      - name: Upload release candidate artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VibeKey-${{ inputs.version }}-release-candidate
+          path: |
+            dist/VibeKey-${{ inputs.version }}-windows-x64-Setup.exe
+            dist/VibeKey-${{ inputs.version }}-windows-x64-Setup.exe.sha256
+            dist/VibeKey-${{ inputs.version }}-windows-arm64-Setup.exe
+            dist/VibeKey-${{ inputs.version }}-windows-arm64-Setup.exe.sha256
+            dist/candidate.json
+            dist/sbom.cdx.json
+            dist/licenses.json
+          if-no-files-found: error
+          retention-days: 7
