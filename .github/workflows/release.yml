@@ -1,0 +1,59 @@
+name: Release candidate
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - .github/release-please/windows-manifest.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-master
+  cancel-in-progress: false
+
+jobs:
+  resolve-candidate:
+    name: Resolve release candidate
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+      commit: ${{ steps.manifest.outputs.commit }}
+    steps:
+      - name: Check out candidate commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Read candidate manifest
+        id: manifest
+        shell: bash
+        run: |
+          version="$(jq -er '."."' .github/release-please/windows-manifest.json)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::.github/release-please/windows-manifest.json contains an invalid version: $version"
+            exit 1
+          fi
+          # Importing a manifest for an already published version needs no build.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            existing="$(git ls-remote --tags origin "refs/tags/v$version")"
+            if [[ -n "$existing" ]]; then
+              echo "Skipping existing tag v$version"
+              exit 0
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  run-candidate-pipeline:
+    name: Build release candidate
+    needs: resolve-candidate
+    if: needs.resolve-candidate.outputs.version != ''
+    uses: ./.github/workflows/release-candidate.yml
+    with:
+      version: ${{ needs.resolve-candidate.outputs.version }}
+      ref: ${{ needs.resolve-candidate.outputs.commit }}

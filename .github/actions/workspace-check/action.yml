@@ -1,0 +1,37 @@
+name: Check VibeKey workspace
+description: Run the PR-scoped or full Windows workspace validation profile
+
+inputs:
+  profile:
+    description: Validation profile to run (pr or full)
+    required: false
+    default: full
+  cache-key:
+    description: Shared Rust build cache key for compatible Windows jobs
+    required: false
+    default: ci-native-v3
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Rust toolchain and cache
+      uses: ./.github/actions/setup-rust
+      with:
+        toolchain: 1.95.0
+        components: rustfmt, clippy
+        cache-key: ${{ inputs.cache-key }}
+
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      with:
+        tool: cargo-nextest@0.9.140
+
+    - name: Verify Windows workspace
+      shell: pwsh
+      env:
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        if ($env:PROFILE -cnotin @('pr', 'full')) {
+          throw "workspace-check profile must be 'pr' or 'full'; got '$env:PROFILE'"
+        }
+        cargo xtask verify --profile "windows-$env:PROFILE"

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "component": "windows",
+      "package-name": "vibekey-windows",
+      "version-file": ".github/release-please/windows-version.txt",
+      "exclude-paths": [
+        ".github/**",
+        "docs/**",
+        "tools/**",
+        "apps/vibekey-macos/**",
+        "platforms/macos/**"
+      ],
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "apps/vibekey-windows/Cargo.toml",
+          "jsonpath": "$.package.version"
+        }
+      ]
+    }
+  }
+}

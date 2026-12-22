@@ -1,0 +1,9 @@
+cache = true
+max_cache_age = "1d"
+exclude_path = [
+    "target",
+]
+exclude = [
+    "http://localhost",
+    "https://localhost",
+]

@@ -1,0 +1,85 @@
+# Vietnamese words and proper-name syllables, grouped roughly by nucleus.
+# A slash separates traditional and modern spellings.
+à ả ạ ba bà bá bả bã bạ cá cà cả cạ đá đa đà đã đả
+cha chá chà chả gà ga gá gả gã gạ lá là lả lã lạ
+bác bạc bát bạt bắt bặt bắp cắt cặp cắp chặt chắt đặt đắp đắt
+băn bắn bằng bẳng bẵng vắng vẳng vặn mặn mắn
+tăng tằng tắng tặng thăng thằng thắng thẳng nhăn nhắn nhằn nhẵn
+ân ấn ần ẩn ận cân cấn cần cẩn cận chân chấn chần chẩn
+cấp cập cất cật cấm cầm cẩm chấm chậm châm chầm chẩm
+cam cám cảm cạm can cán càn cản cạn cáng càng cảng
+lan lán làn lang láng làng lảng lãng lạng
+anh ánh ảnh thanh thánh thành thảnh thạnh
+sách sạch khách trách trạch vách vạch mát át ạt
+be bé bè bẻ bẽ bẹ me mé mè mẻ mẽ mẹ xem xém
+kem kém kèm kẽm nét nẹt mét mẹt đẹp thép chép chẹp
+ê ế ề ể ễ ệ mê mế mề lê lế lề lễ lệ đề đế để đệ
+tên bền bến bển bện bệt bết đêm đếm đềm đệm
+í ì ỉ ĩ ị bi bí bì bỉ bĩ bị mi mí mì mỉ mĩ mị đi dị dì dĩ
+gì gỉ gìn giết giếng giềng giễu giẫm giá già giả giã giạ
+in ỉn tin tín tịn tím tìm tỉm
+kính kình kỉnh kịnh thích thịch tích tịch lịch
+ó ò ỏ ọ co có cò cỏ cọ to tó tò tỏ tọ
+ong óng ỏng ọng cong cóng còng cõng cọng
+học hóc hót hòm hóm hỏm hõm chót chóp chọc
+ô ố ồ ổ ỗ ộ cô cố cồ cổ cỗ cộ đô đố đồ đổ đỗ độ
+côn cồn công cống cồng cổng cộng chồng chống chổng chộng
+cốc cộc tốt tột mốt một mộc mốc dốc lốc lộc
+ơ ớ ờ ở ỡ ợ bơ bớ bờ bở bỡ mơ mớ mờ mở mỡ mợ
+cơn cớn cỡn cợn chợt thớt
+ú ù ủ ũ ụ thu thú thù thủ thụ tu tú tù tủ tụ
+ung úng ùng ủng ụng trúng trùng trũng trụng
+rút rụt nút đúc đục thúc thục chút chụt súc sục
+ư ứ ừ ử ữ ự thư thứ thử thự tư tứ từ tử tự
+từng dựng dừng đứng đừng đựng bực bức mực mức
+ý ỷ ỵ ký kỳ kỷ kỹ kỵ mỹ
+ai ái ài ải ãi ại cai cái cài cải cãi cại lại lai lái lài lải lãi
+ao áo ào ảo ão ạo bao báo bào bảo bão bạo gạo giáo giảo
+âu ấu ầu ẩu ậu sâu sấu sầu trâu trấu trầu
+ay áy ảy tay táy tày hay háy hảy hãy
+ây ấy ầy ẩy ẫy ậy cây cấy cầy cậy gây gầy gẩy gẫy gậy
+eo éo èo ẻo ẹo heo héo hèo hẻo nghèo ngoèo
+êu ếu ều ểu kêu kều kiều chiều chiếu
+ia kìa kia kía mía mỉa phía phịa
+iu íu ìu ỉu ịu chịu chíu chìu
+biên biến biển biện tiếng tiêng tiền tiến tiễn tiện
+điên điền điển điện chiếc nhiệt miếng miệng
+thiêu thiếu thiều thiểu thiệu điều điếu điểu điệu
+oi ói òi ỏi ọi coi cói còi cõi cọi nói nòi
+ôi ối ồi ổi ỗi ội tôi tối tồi tội ngồi ngôi ngói
+ơi ới ời ởi ỡi ợi chơi chới chởi tới tời
+hoa hóa/hoá hòa/hoà hỏa/hoả họa/hoạ
+loa lóa/loá lòa/loà lõa/loã
+xoa xóa/xoá xòa/xoà xõa/xoã
+hoan hoán hoàn hoãn hoạn thoáng thoảng
+oai oái oải ngoai ngoái ngoài ngoại
+ngoáo ngoào loay hoay xoay xoáy
+oe óe/oé ọe/oẹ hoe hóe/hoé hòe/hoè
+khỏe/khoẻ khoe khoèo toét loét loẹt loen loe
+tuân tuấn tuần tuẫn luân luẩn luận
+luật chuẩn huấn khuân khuẩn khuất xuất suất thuật
+qua quá quà quả quạ quang quáng quàng quảng quãng
+quan quán quản quặn quạt quát quắc quặc
+que qué què quẻ quẽ quẹ quen quèn quẹn
+quê quế quể quệ quên quyên quyến quyền quyển quyện
+quốc cuộc cuốc cuộn cuốn cuồn
+quy quý quỳ quỷ quỹ quỵ quở quớ quờ
+ua úa ùa ủa ụa mua múa mùa mủa mụa của cua cứa cưa
+ui úi ùi ủi ũi ụi vui vùi vụi mũi củi cúi
+ưu ứu ừu ửu ữu ựu lưu lứu lựu cứu cừu cửu cựu
+mưa mứa mửa thưa thứa thừa thửa thựa
+lươn lườn lưỡn lượn lương lường lưỡng lượng
+đương đường đưỡng đượng được trước nước thước bước
+người ngươi cưới cười cưỡi
+hươu hướu rượu bưởi sưởi sườn
+hương hướng hưởng hường hượng
+thương thường thưởng thượng thuở huơ khuơ
+uy úy/uý ùy/uỳ ủy/uỷ ũy/uỹ ụy/uỵ
+thuy thúy/thuý thùy/thuỳ thủy/thuỷ thụy/thuỵ
+huy húy/huý hủy/huỷ huýt huỵch
+huynh huỳnh khuya khuỷu
+huyên huyến huyền huyễn huyện chuyên chuyến chuyền chuyển chuyện
+tuyết tuyệt duyệt duyên diễn
+uyên uyển yên yến yển
+yêu yếu yểu yễu yệu nguyễn trường phương hà nội huế nẵng
+buôn ma thuột thơ ngãi hải phòng hưng
