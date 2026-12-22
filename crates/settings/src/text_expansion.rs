@@ -296,6 +296,36 @@ mod tests {
         assert_eq!(parsed.entries, entries);
     }
 
+    #[test]
+    fn released_native_yaml_fixture_reads_quoted_punctuation_and_vietnamese_scalars() {
+        let source = r#"format: vibekey-text-expansions
+version: 1
+entries:
+  - shortcut: dc
+    value: "được: # đúng!"
+  - shortcut: sig
+    value: 'Xin chào, "bạn" — nhé?'
+"#;
+        let parsed =
+            parse_text_expansion_import(source.as_bytes(), TextExpansionImportFormat::NativeYaml)
+                .unwrap();
+
+        assert_eq!(parsed.invalid_count, 0);
+        assert_eq!(
+            parsed.entries,
+            vec![
+                TextExpansionEntry {
+                    shortcut: "dc".to_owned(),
+                    value: "được: # đúng!".to_owned(),
+                },
+                TextExpansionEntry {
+                    shortcut: "sig".to_owned(),
+                    value: "Xin chào, \"bạn\" — nhé?".to_owned(),
+                },
+            ]
+        );
+    }
+
     fn legacy_import_supports_headers_colons_and_invalid_rows() {
         let source = ";Compatible macro data file version=1\n::colon\nf1:Formula One\ninvalid\n";
         let parsed =
