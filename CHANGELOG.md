@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0](https://github.com/2techy/vibe-key/compare/v1.10.0...v2.0.0) (2026-12-22)
+
+
+### Highlights
+
+* open source VibeKey ([6dbf272](https://github.com/2techy/vibe-key/commit/6dbf27239caac0c5e4c29950c2fbfa08d63afb7c))
+
 ## [v1.10.0](https://github.com/2techy/vibe-key/releases/tag/v1.10.0) (2026-12-19)
 
 - Added opt-in smart restore for words that mix Vietnamese and other languages.
