@@ -228,6 +228,8 @@ support.report.description: "Save a privacy-filtered ZIP package to a location y
 support.report.generate: "Generate package"
 support.report.created_title: "Report package created"
 support.report.created_message: "The privacy-filtered ZIP was saved successfully."
+support.report.empty_title: "Report saved without events"
+support.report.empty_message: "Check that recording was on and that local logs cover the time of the issue."
 support.diagnostics.cleared_title: "Diagnostic data cleared"
 support.diagnostics.cleared_message: "Local VibeKey diagnostic logs were removed."
 support.operation.error_title: "Operation failed"
