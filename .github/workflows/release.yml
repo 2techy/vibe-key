@@ -82,3 +82,22 @@ jobs:
     with:
       version: ${{ needs.resolve-candidate.outputs.version }}
       candidate_run_id: ${{ format('{0}', github.run_id) }}
+
+  request-certification:
+    name: Request separate Store approval
+    needs: [resolve-candidate, prepare-drafts]
+    if: github.event_name == 'push' && needs.prepare-drafts.outputs.store_submission != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Queue certification review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.resolve-candidate.outputs.version }}
+          SUBMISSION: ${{ needs.prepare-drafts.outputs.store_submission }}
+          MODE: ${{ needs.prepare-drafts.outputs.publish_mode }}
+        run: |
+          gh workflow run store-submit.yml --repo "$GITHUB_REPOSITORY" --ref master \
+            -f version="$VERSION" -f submission="$SUBMISSION" -f publish_mode="$MODE"

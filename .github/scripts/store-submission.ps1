@@ -4,7 +4,11 @@ param(
     [ValidatePattern('\A(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\z')]
     [string] $Version,
 
-    [Parameter(Mandatory)] [string] $Directory
+    [Parameter(Mandatory, ParameterSetName='Stage')] [string] $Directory,
+    [Parameter(Mandatory, ParameterSetName='Submit')]
+    [ValidatePattern('\A[1-9][0-9]*\z')] [string] $SubmissionId,
+    [Parameter(Mandatory, ParameterSetName='Submit')]
+    [ValidateSet('Manual', 'Immediate', 'SpecificDate')] [string] $PublishMode
 )
 
 Set-StrictMode -Version Latest
@@ -60,13 +64,7 @@ if ($candidate.Major -eq 0 -or $candidate.Major -gt 65535 -or
 }
 
 $architectures = @('x64', 'arm64')
-$files = foreach ($architecture in $architectures) {
-    $name = "VibeKey_${candidate}_${architecture}.msixupload"
-    $path = Join-Path $Directory $name
-    $file = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
-    if ($file -isnot [IO.FileInfo] -or !$file.Length) { throw "Missing Store package or empty file: $name." }
-    $file
-}
+$expectedFiles = foreach ($arch in $architectures) { "VibeKey_${candidate}_${arch}.msixupload" }
 
 $tenant = [guid]::Empty
 $client = [guid]::Empty
@@ -97,7 +95,12 @@ $app = Invoke-StoreRequest 'Read Store product' @{ Method = 'GET'; Uri = $appUri
 if ($app['id'] -cne $productId -or $app['packageIdentityName'] -cne '2Techy.VibeKey') {
     throw 'Partner Center did not return the expected VibeKey Store product and package identity.'
 }
-if ($null -ne $app['pendingApplicationSubmission']) {
+$submit = $PSCmdlet.ParameterSetName -eq 'Submit'
+$pending = $app['pendingApplicationSubmission']
+if ($submit -and ${pending}?['id'] -cne $SubmissionId) {
+    throw 'The approved submission is no longer the pending draft.'
+}
+if (!$submit -and $null -ne $pending) {
     throw 'Partner Center already has a pending submission. Review it before staging a new draft.'
 }
 $publishedId = $app['lastPublishedApplicationSubmission']?['id']
@@ -112,6 +115,60 @@ if ($published['id'] -cne $publishedId -or $published['status'] -cne 'Published'
     throw 'Partner Center did not return the published submission.'
 }
 Assert-OlderPackages $published['applicationPackages'] $candidate 'the published submission'
+
+function Read-StoreDraft([string] $Id) {
+    $current = Invoke-StoreRequest 'Verify Store draft' @{
+        Method = 'GET'; Uri = "$submissionsUri/$Id"; Headers = $headers
+    } -Json
+    if ($current['id'] -cne $Id -or $Id -eq $publishedId -or $current['status'] -cne 'PendingCommit') {
+        throw 'Expected the exact uncommitted Store draft.'
+    }
+    $mode = $current['targetPublishMode']
+    if ($mode -cnotin 'Manual','Immediate','SpecificDate') { throw 'Unknown Store publish mode.' }
+    $packages = $current['applicationPackages']
+    $uploads = @($packages | Where-Object fileStatus -CEQ 'PendingUpload' | ForEach-Object fileName)
+    if (Compare-Object $expectedFiles $uploads -CaseSensitive) {
+        throw 'The pending uploads do not match the expected x64 and ARM64 packages.'
+    }
+    $old = @($published['applicationPackages'] | Where-Object architecture -In $architectures | ForEach-Object fileName)
+    $removed = @($packages | Where-Object fileStatus -CEQ 'PendingDelete' | ForEach-Object fileName)
+    if ((Compare-Object $old $removed -CaseSensitive) -or
+        ($packages | Where-Object { $_['fileStatus'] -eq 'Uploaded' -and $_['architecture'] -in $architectures })) {
+        throw 'The draft does not replace the published x64 and ARM64 packages.'
+    }
+    Write-Host "Verified $Id ($mode) with $($uploads -join ', ')"
+    return $mode
+}
+
+if ($submit) {
+    $uri = "$submissionsUri/$SubmissionId"
+    if ((Read-StoreDraft $SubmissionId) -cne $PublishMode) { throw 'Store publish mode changed after staging.' }
+    # Never retry a commit. A lost response can still mean the Store accepted it.
+    $result = Invoke-StoreRequest 'Commit Store submission' @{
+        Method = 'POST'; Uri = "$uri/commit"; Headers = $headers; ContentType = 'application/json'
+    } -Json
+    for ($i = 0; $i -le 30; $i++) {
+        $status = $result['status']
+        Write-Host "Store submission $SubmissionId status = $status"
+        if ($status -in 'PreProcessing','Certification','Release','PendingPublication','Publishing','Published') { return }
+        if ($status -notin 'CommitStarted','PendingCommit') {
+            throw "Store commit did not progress ($status). Check Partner Center before retrying."
+        }
+        if ($i -eq 30) { break }
+        Start-Sleep -Seconds 10
+        $result = Invoke-StoreRequest 'Read Store commit status' @{
+            Method = 'GET'; Uri = "$uri/status"; Headers = $headers
+        } -Json
+    }
+    throw 'Commit status unknown. Check Partner Center before retrying.'
+}
+
+$files = foreach ($name in $expectedFiles) {
+    $path = Join-Path $Directory $name
+    $file = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+    if ($file -isnot [IO.FileInfo] -or !$file.Length) { throw "Missing Store package or empty file: $name." }
+    $file
+}
 
 $archive = Join-Path ([IO.Path]::GetTempPath()) "vibekey-store-$([guid]::NewGuid()).zip"
 try {
@@ -169,7 +226,8 @@ try {
         Method = 'PUT'; Uri = $sasUri; InFile = $archive; ContentType = 'application/zip'
         Headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'x-ms-version' = '2021-12-02' }
     }
-    [pscustomobject] @{ ProductId = $productId; SubmissionId = $submissionId; Version = $Version; Status = 'PendingCommit' }
+    $mode = Read-StoreDraft $submissionId
+    [pscustomobject] @{ SubmissionId = $submissionId; PublishMode = $mode }
 }
 finally {
     Remove-Item -LiteralPath $archive -ErrorAction SilentlyContinue

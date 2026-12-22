@@ -2,6 +2,11 @@ name: Prepare release draft
 
 on:
   workflow_call:
+    outputs:
+      store_submission:
+        value: ${{ jobs.store-draft.outputs.submission }}
+      publish_mode:
+        value: ${{ jobs.store-draft.outputs.mode }}
     inputs:
       version:
         required: true
@@ -363,6 +368,9 @@ jobs:
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
   store-draft:
+    outputs:
+      submission: ${{ steps.stage.outputs.submission }}
+      mode: ${{ steps.stage.outputs.mode }}
     name: Stage x64 and ARM64 in Partner Center
     needs: verify-candidate
     if: github.event_name == 'push'
@@ -394,6 +402,7 @@ jobs:
           path: dist/msix
 
       - name: Upload packages without submitting for certification
+        id: stage
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -401,7 +410,7 @@ jobs:
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
           STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
         run: |
-          $draft = ./.github/scripts/stage-store-draft.ps1 -Version $env:RELEASE_VERSION -Directory dist/msix
-          if ($draft.Status -ne 'PendingCommit') { throw 'Store draft was not confirmed' }
-          ('Partner Center submission `{0}` for v{1} is pending commit. Certification has not started.' -f $draft.SubmissionId, $draft.Version) |
-            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          $draft = ./.github/scripts/store-submission.ps1 -Version $env:RELEASE_VERSION -Directory dist/msix
+          "submission=$($draft.SubmissionId)" >> $env:GITHUB_OUTPUT
+          "mode=$($draft.PublishMode)" >> $env:GITHUB_OUTPUT
+          "Store draft $($draft.SubmissionId) for v$env:RELEASE_VERSION verified. Publish mode = $($draft.PublishMode). Review the separate Submit to Microsoft Store run before certification." >> $env:GITHUB_STEP_SUMMARY
