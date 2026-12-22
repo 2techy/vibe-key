@@ -1,0 +1,25 @@
+[package]
+name = "vibekey-composition"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bench]]
+name = "composition"
+harness = false
+
+[[test]]
+name = "composition"
+path = "tests/composition.rs"
+
+[dev-dependencies]
+criterion.workspace = true
