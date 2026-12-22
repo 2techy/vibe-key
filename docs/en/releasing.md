@@ -2,10 +2,10 @@
 
 **English only** · [Documentation](README.md)
 
-Use this guide to build a package, prepare a standalone release draft or
-prepare files for Partner Center. A maintainer reviews and publishes the
-standalone draft in GitHub Releases. The MSIX workflow stops after uploading
-artifacts to GitHub Actions.
+Merging a Windows release PR builds both channels. After production approval,
+GitHub Actions prepares a signed GitHub release draft and uploads both Store
+packages to a pending Partner Center submission. Publishing on GitHub and
+submitting to Microsoft for certification are separate maintainer decisions.
 
 | Channel | Build feature | Package | Update authority |
 | --- | --- | --- | --- |
@@ -87,8 +87,11 @@ protection rules configured in GitHub.
 | Secret `RELEASE_PLEASE_TOKEN` | Release Please and lockfile workflows update branches, pull requests and labels in the source repository. |
 | Secret `MINISIGN_SECRET_KEY` | The signer accepts the encrypted key file or its encoded second line. |
 | Secret `MINISIGN_PASSWORD` | The signer unlocks the encrypted key and verifies its output against the configured public key. |
+| Secret `STORE_TENANT_ID` | Tenant ID of the Microsoft Entra directory linked to Partner Center. |
+| Secret `STORE_CLIENT_ID` | Application (client) ID of the Entra app registered in Partner Center. |
+| Secret `STORE_CLIENT_SECRET` | Client secret value for that Entra app. |
 
-Scope signing credentials to the protected `production` environment. The
+Scope signing and Store credentials to the protected `production` environment. The
 draft job uses the workflow token with Contents write access to this repository.
 Keep the Release Please credential separate because its jobs run outside
 `production`.
@@ -100,40 +103,39 @@ generate a key pair on a trusted machine outside the checkout with
 the trusted key. A rotation needs a transition release authenticated with
 the old key that teaches installed clients to trust the replacement.
 
-## Promote a standalone release
+## Stage both drafts
 
-1. Merge the release PR. A push changing
+1. Review the release PR body before merging. The workflow copies it into
+   the new GitHub draft, so include the Vietnamese and English release notes.
+2. Squash-merge the release PR into `master`. Changing
    [windows-manifest.json](../../.github/release-please/windows-manifest.json)
-   on `master` starts [Release candidate](../../.github/workflows/release.yml)
-   for that commit. A manual run on `master` can also build a candidate.
-2. Inspect the [candidate pipeline](../../.github/workflows/release-candidate.yml).
-   Check the commit, both architecture builds and the x64 install, reinstall
-   and uninstall smoke test. Record the successful **run ID**. The artifact
-   `VibeKey-X.Y.Z-release-candidate` is retained for seven days and contains
-   both installers, their SHA-256 sidecars, `candidate.json`, `sbom.cdx.json`
-   and `licenses.json`.
-3. Review the candidate evidence and release notes. Complete the relevant
-   [Windows manual checks](windows/runtime.md). A successful x64 lifecycle
-   check gives no evidence of ARM64 behavior on a device.
-4. In Actions, run [Prepare release draft](../../.github/workflows/release-publish.yml)
-   from `master` with `version` set to `X.Y.Z` and `candidate_run_id` set to
-   the recorded run ID. The verification job checks the workflow, branch,
-   run result, artifact expiry, repository, version, commit and file hashes.
-5. Confirm the commit and version before approving any `production` prompt.
-   The staging job generates Schema 2 `update.json`, signs and verifies it,
-   and audits the staged bytes against the verified candidate and manifest.
-   Wait for the workflow to succeed before opening the draft from the run summary.
-6. Review the draft in GitHub Releases. Confirm the tag is `vX.Y.Z` and the
-   target is the candidate SHA. Add the reviewed release notes. Confirm
-   that both `VibeKey-X.Y.Z-windows-<arch>-Setup.exe` installers, `update.json`,
-   `update.json.minisig`, `sbom.cdx.json` and `licenses.json` are attached.
-   Check the installer sizes and SHA-256 hashes against the signed manifest.
-   Publish the draft when the checks pass.
-7. Confirm the public tag resolves to the candidate commit and all six assets
-   download from the release page. Verify the downloaded manifest signature
-   with the trusted public key and check both downloaded installers against the
-   manifest. If the merged release PR still has `autorelease: pending`, add
-   `autorelease: tagged` and remove the pending label after verifying the release.
+   starts [Release candidate](../../.github/workflows/release.yml). An existing
+   version tag skips the build. The [standalone](../../.github/workflows/release-candidate.yml)
+   and [MSIX](../../.github/workflows/msix.yml) builds run in parallel for x64
+   and ARM64 at the same commit.
+3. Review the commit, package audits, x64 installer smoke test and relevant
+   [manual checks](windows/runtime.md). Approve the pending `production` jobs.
+   Both builds and the standalone provenance check must pass first. The
+   [draft workflow](../../.github/workflows/release-publish.yml) receives the
+   version and run ID automatically.
+4. Check both job summaries. The GitHub job signs the update manifest and
+   verifies the six uploaded assets. The Store job stages both packages in
+   one submission. If one job fails, the other draft remains intact. After
+   adding missing credentials, choose **Re-run failed jobs**.
+
+## Publish the GitHub draft
+
+Confirm the tag is `vX.Y.Z`, the target is the candidate SHA and the notes are
+correct. Check the x64 and ARM64 installers, `update.json`, `update.json.minisig`,
+`sbom.cdx.json` and `licenses.json`. Publish the draft when the checks pass.
+Verify the public tag, all six downloads, the manifest signature against the
+trusted public key and both installer hashes against the manifest. If the
+release PR still has `autorelease: pending`, replace it with `autorelease: tagged`.
+
+For standalone recovery, run **Release candidate** manually on `master` to
+build only the standalone candidate. Run **Prepare release draft** on
+`master` with the version and successful candidate run ID within seven days.
+Manual draft preparation never uploads Store packages.
 
 ### Recover from a failed draft preparation
 
@@ -152,22 +154,26 @@ verifies the manifest signature before parsing, then checks installer size and
 SHA-256. The cache path is `%LOCALAPPDATA%\VibeKey\updates\<version>\<target-id>\installer.exe`.
 See the [update trust decision](adr/0005-update-trust-boundary.md).
 
-## Prepare a Store submission
+## Review the Store submission
 
-1. Run [MSIX package](../../.github/workflows/msix.yml) manually at the intended
-   source revision with `version` set to `X.Y.Z`. Use the same revision as the
-   standalone candidate when shipping both channels together.
-2. Download `VibeKey-MSIX-X.Y.Z-x64` and `VibeKey-MSIX-X.Y.Z-arm64` within
-   14 days. Each contains the MSIX, MSIXUPLOAD and checksum files.
-3. Check package identity `2Techy.VibeKey` and publisher against the
-   [manifest template](../../platforms/windows/distribution/installer/msix/AppxManifest.xml.in)
-   and Partner Center product `9PJ4SGJ4SW4R`. Verify architecture, version,
-   disabled-by-default `VibeKeyStartup` and the `runFullTrust` declaration.
-4. Upload the unsigned `.msixupload` files to the same Partner Center
-   submission. Review the package list, audience, pricing and certification
-   notes. Explain the keyboard hook, Unicode text injection and local input
-   processing. Microsoft handles Store package signing.
-5. Test the Store-signed build with a private audience before wider rollout.
-   Include startup, tray, settings, sleep and resume, update delivery and
-   the [typing matrix](windows/runtime.md) on supported Windows versions.
-   Keep a higher-version fix available if rollout needs to stop.
+Use the [Microsoft Store submission API prerequisites](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-and-manage-submissions-using-windows-store-services)
+to link the Entra application to Partner Center with the Manager role.
+Product `9PJ4SGJ4SW4R` must have a completed submission and age ratings.
+Confirm the package identity `2Techy.VibeKey` and publisher against the
+[manifest template](../../platforms/windows/distribution/installer/msix/AppxManifest.xml.in).
+
+The Store job refuses to replace a pending submission. If an upload fails
+after creating one, inspect that submission before retrying. It may be
+incomplete. A successful upload leaves the submission at `PendingCommit`.
+Package ingestion starts only when a maintainer commits it through the
+[submission API](https://learn.microsoft.com/en-us/windows/uwp/monetize/manage-app-submissions).
+Keep edits in the API. Editing the draft in Partner Center can prevent later
+API updates. Review the architectures, version, pricing, audience, listings,
+certification notes, disabled-by-default startup task and `runFullTrust`
+capability before committing.
+
+For a build without upload, run **MSIX package** manually at the intended
+revision with version `X.Y.Z`. Download `VibeKey-MSIX-X.Y.Z-x64` and
+`VibeKey-MSIX-X.Y.Z-arm64` within 14 days. Each contains the unsigned MSIX,
+MSIXUPLOAD and checksums. Microsoft handles Store signing. Test the
+Store-signed build with a private audience before a wider rollout.

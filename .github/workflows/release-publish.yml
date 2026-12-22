@@ -1,6 +1,25 @@
 name: Prepare release draft
 
 on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      candidate_run_id:
+        required: true
+        type: string
+    secrets:
+      MINISIGN_SECRET_KEY:
+        required: true
+      MINISIGN_PASSWORD:
+        required: true
+      STORE_TENANT_ID:
+        required: true
+      STORE_CLIENT_ID:
+        required: true
+      STORE_CLIENT_SECRET:
+        required: true
   workflow_dispatch:
     inputs:
       version:
@@ -72,7 +91,14 @@ jobs:
           }
           $run = $runJson | ConvertFrom-Json
 
-          if ($run.conclusion -ne 'success') {
+          # In the automatic path the caller is still running. Its needs graph
+          # requires both builds to succeed before entering this workflow.
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            if ($env:CANDIDATE_RUN_ID -cne $env:GITHUB_RUN_ID -or
+                $run.event -ne 'push' -or $run.head_sha -ne $env:GITHUB_SHA) {
+              throw 'Candidate must be from the current release push'
+            }
+          } elseif ($run.conclusion -ne 'success') {
             throw "Candidate run $env:CANDIDATE_RUN_ID conclusion is '$($run.conclusion)'; must be 'success'"
           }
           if ($run.path -ne '.github/workflows/release.yml') {
@@ -148,6 +174,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      pull-requests: read
     runs-on: windows-2025
     timeout-minutes: 25
     env:
@@ -280,7 +307,17 @@ jobs:
           if ($existing.Count -eq 1) {
             $release = $existing[0]
           } else {
+            $notes = gh api "/repos/$env:GITHUB_REPOSITORY/commits/$env:CANDIDATE_COMMIT/pulls" |
+              ConvertFrom-Json | ForEach-Object { $_ } |
+              Where-Object {
+                $_.merged_at -and $_.base.ref -eq 'master' -and
+                $_.merge_commit_sha -eq $env:CANDIDATE_COMMIT -and
+                $_.head.repo.full_name -eq $env:GITHUB_REPOSITORY -and
+                $_.head.ref.StartsWith('release-please--branches--master')
+              } | Select-Object -First 1 -ExpandProperty body
+            if ($LASTEXITCODE -ne 0) { throw 'Could not retrieve release notes' }
             $body = @{
+              body = [string]$notes
               tag_name = $tag
               target_commitish = $env:CANDIDATE_COMMIT
               name = "VibeKey $env:RELEASE_VERSION"
@@ -323,4 +360,48 @@ jobs:
           }
           Assert-AssetBytes $expectedAssets (Join-Path $env:RUNNER_TEMP 'audited-release-assets')
           ('Audited release draft [{0}]({1}) for commit `{2}`.' -f $tag, $release.html_url, $env:CANDIDATE_COMMIT) |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+  store-draft:
+    name: Stage x64 and ARM64 in Partner Center
+    needs: verify-candidate
+    if: github.event_name == 'push'
+    environment: production
+    permissions:
+      contents: read
+    runs-on: windows-2025
+    timeout-minutes: 15
+    concurrency:
+      group: store-draft-9PJ4SGJ4SW4R
+      cancel-in-progress: false
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.verify-candidate.outputs.candidate_commit }}
+          persist-credentials: false
+
+      - name: Download audited x64 package from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: VibeKey-MSIX-${{ inputs.version }}-x64
+          path: dist/msix
+
+      - name: Download audited ARM64 package from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: VibeKey-MSIX-${{ inputs.version }}-arm64
+          path: dist/msix
+
+      - name: Upload packages without submitting for certification
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          $draft = ./.github/scripts/stage-store-draft.ps1 -Version $env:RELEASE_VERSION -Directory dist/msix
+          if ($draft.Status -ne 'PendingCommit') { throw 'Store draft was not confirmed' }
+          ('Partner Center submission `{0}` for v{1} is pending commit. Certification has not started.' -f $draft.SubmissionId, $draft.Version) |
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append

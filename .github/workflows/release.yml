@@ -57,3 +57,28 @@ jobs:
     with:
       version: ${{ needs.resolve-candidate.outputs.version }}
       ref: ${{ needs.resolve-candidate.outputs.commit }}
+
+  build-msix:
+    needs: resolve-candidate
+    if: github.event_name == 'push' && needs.resolve-candidate.outputs.version != ''
+    uses: ./.github/workflows/msix.yml
+    with:
+      version: ${{ needs.resolve-candidate.outputs.version }}
+
+  prepare-drafts:
+    needs: [resolve-candidate, run-candidate-pipeline, build-msix]
+    if: github.event_name == 'push' && github.repository == '2techy/vibe-key'
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    uses: ./.github/workflows/release-publish.yml
+    secrets:
+      MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+      MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+      STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+      STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+      STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+    with:
+      version: ${{ needs.resolve-candidate.outputs.version }}
+      candidate_run_id: ${{ format('{0}', github.run_id) }}

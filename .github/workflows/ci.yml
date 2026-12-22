@@ -105,6 +105,10 @@ jobs:
         shell: pwsh
         run: .github/scripts/test-ci-scope.ps1
 
+      - name: Test Partner Center draft staging offline
+        shell: pwsh
+        run: .github/scripts/test-store-draft.ps1
+
       - name: Parse PowerShell scripts
         shell: pwsh
         run: |
