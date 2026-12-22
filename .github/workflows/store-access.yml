@@ -1,13 +1,14 @@
 name: Check Store access
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [codex/store-access]
 
 permissions: {}
 
 jobs:
   check:
-    if: github.ref == 'refs/heads/master' && github.repository == '2techy/vibe-key'
+    if: github.ref == 'refs/heads/codex/store-access' && github.repository == '2techy/vibe-key'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 5
