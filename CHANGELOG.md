@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.0.0](https://github.com/2techy/vibe-key/releases/tag/v2.0.0) (2026-12-22)
+
+- Released the VibeKey source under the MIT license with English and Vietnamese documentation.
+- Added a Smart Restore switch under **Input → Typing assistance → Restore raw input**. The existing feature remains off by default.
+- Moved the language and restore shortcuts next to their related controls on the Input page.
+- Moved settings writes off the keyboard and UI threads. Concurrent edits and language switches now retry against the latest settings.
+- Fixed app profile matching when switching windows. Executable names now match consistently regardless of ASCII case or surrounding whitespace.
+- Separated Vietnamese composition and text expansion behind a shared, platform-independent input pipeline.
+- Centralized workspace checks, benchmark reporting and build cleanup in `xtask`.
+
 ## [v1.10.0](https://github.com/2techy/vibe-key/releases/tag/v1.10.0) (2026-12-19)
 
 - Added opt-in smart restore for words that mix Vietnamese and other languages.
