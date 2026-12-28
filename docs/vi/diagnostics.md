@@ -20,9 +20,9 @@ cho đến khi bạn chia sẻ. Tắt ghi nhật ký vẫn giữ các tệp có 
 4. Kiểm tra báo cáo trước khi chia sẻ. Bạn có thể tắt ghi nhật ký và xóa dữ
    liệu chẩn đoán trên trang Hỗ trợ. Các tệp ZIP đã xuất cần được quản lý riêng.
 
-Bộ lọc báo cáo có thể bỏ qua bản ghi khi tên phiên bản Windows có dạng
-`25H2 (build 26200.8894)`. Báo cáo trống chưa đủ để kết luận tính năng ghi
-nhật ký đã tắt. Tránh chia sẻ nhật ký chưa lọc.
+Bản ghi mới dùng phiên bản Windows dạng số như `10.0.26200.8894`. Bộ lọc
+cũng chấp nhận nhãn cũ như `25H2 (build 26200.8894)` trong bản ghi lược đồ 2.
+Tránh chia sẻ nhật ký chưa lọc.
 
 ## Quyền riêng tư và nội dung báo cáo
 
