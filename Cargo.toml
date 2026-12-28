@@ -39,7 +39,7 @@ vibekey-windows-ui = { path = "platforms/windows/ui", default-features = false }
 # Serialization and errors
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-serde_yaml = "0.9"
+serde_yaml = { package = "yaml_serde", version = "0.10" }
 thiserror = "2.0.18"
 time = { version = "0.3.55", features = ["formatting"] }
 clap = { version = "4.6.6", features = ["derive", "env"] }
