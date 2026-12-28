@@ -162,7 +162,8 @@ pub(crate) fn generate_diagnostic_report() {
             &destination,
             &manifest,
         ) {
-            Ok(()) => DiagnosticsActionState::ReportCreated,
+            Ok(0) => DiagnosticsActionState::ReportCreatedEmpty,
+            Ok(_) => DiagnosticsActionState::ReportCreated,
             Err(_) => {
                 record(DiagnosticEvent::new(
                     DiagnosticDomain::Diagnostics,

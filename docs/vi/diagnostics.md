@@ -13,10 +13,10 @@ cho đến khi bạn chia sẻ. Tắt ghi nhật ký vẫn giữ các tệp có 
 2. Mở trang Hỗ trợ. Kiểm tra cảnh báo về tiến trình thường trú, hook hoặc chèn
    văn bản. VibeKey chỉ đọc trạng thái tương thích gần nhất và không gửi phím
    thử vào ứng dụng.
-3. Chọn **Tạo gói** rồi chọn nơi lưu tệp ZIP. Kiểm tra xem `logs/` có bản ghi trong khoảng
-   thời gian cần tìm hay không. Nếu ZIP chỉ có `manifest.json`, báo cáo không
-   chứa sự kiện nào. Dùng chức năng mở thư mục chẩn đoán để kiểm tra xem có
-   bản ghi trên máy hay không.
+3. Chọn **Tạo gói** rồi chọn nơi lưu tệp ZIP. Trang Hỗ trợ sẽ cảnh báo nếu
+   tệp ZIP chỉ chứa `manifest.json`. Khi thấy cảnh báo, hãy kiểm tra xem tính
+   năng ghi nhật ký đã bật chưa và mở thư mục chẩn đoán để tìm bản ghi vào
+   thời điểm xảy ra lỗi.
 4. Kiểm tra báo cáo trước khi chia sẻ. Bạn có thể tắt ghi nhật ký và xóa dữ
    liệu chẩn đoán trên trang Hỗ trợ. Các tệp ZIP đã xuất cần được quản lý riêng.
 
