@@ -228,6 +228,8 @@ support.report.description: "Lưu gói ZIP đã lọc riêng tư tại nơi bạ
 support.report.generate: "Tạo gói"
 support.report.created_title: "Đã tạo gói báo lỗi"
 support.report.created_message: "Gói ZIP đã lọc riêng tư được lưu thành công."
+support.report.empty_title: "Đã lưu báo cáo nhưng không có sự kiện"
+support.report.empty_message: "Kiểm tra xem bạn đã bật ghi nhật ký và có bản ghi vào thời điểm xảy ra lỗi chưa."
 support.diagnostics.cleared_title: "Đã xóa dữ liệu chẩn đoán"
 support.diagnostics.cleared_message: "Log chẩn đoán VibeKey trên thiết bị đã được xóa."
 support.operation.error_title: "Thao tác thất bại"

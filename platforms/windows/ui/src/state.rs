@@ -24,6 +24,7 @@ pub(crate) enum DiagnosticsActionState {
     #[default]
     Idle,
     ReportCreated,
+    ReportCreatedEmpty,
     DataCleared,
     Error,
 }

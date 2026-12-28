@@ -12,10 +12,10 @@ share them. Turning recording off leaves existing files in place.
    note the time and application.
 2. Open Support. Check for a runtime, hook or output warning. The check reads
    the latest compatibility snapshot without sending input to the application.
-3. Select **Generate package** and choose where to save the ZIP. Check that `logs/` contains
-   records for the period of interest. A ZIP containing only `manifest.json`
-   has no usable event data. Use the option to open the diagnostics folder to
-   check whether local records exist.
+3. Select **Generate package** and choose where to save the ZIP. Support warns
+   you if the ZIP contains only `manifest.json`. If you see this warning, check
+   that recording is on and open the diagnostics folder to look for records
+   from the time of the issue.
 4. Review the report before sharing it. You can turn off recording and clear
    local logs from Support. Keep track of any exported ZIP files separately.
 
